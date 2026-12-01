@@ -41,10 +41,12 @@ npm start
 
 | Method | Path | ใช้ทำอะไร |
 |---|---|---|
-| `POST` | `/api/orders` | สร้างออเดอร์ `{ username, amount, method?, reference? }` |
+| `POST` | `/api/orders` | สร้างออเดอร์ `{ username, amount, method?, reference?, hold?, note? }` |
+| `GET` | `/api/orders/by-reference/:reference` | ดูออเดอร์จาก reference |
+| `POST` | `/api/orders/:id/approve` | อนุมัติออเดอร์ที่ `awaiting` ให้เข้าคิวส่ง |
 | `GET` | `/api/orders?status=&limit=` | รายการออเดอร์ |
 | `GET` | `/api/orders/:id` | รายละเอียด + ประวัติเหตุการณ์ |
-| `POST` | `/api/orders/:id/cancel` | ยกเลิก (เฉพาะที่ยังรอคิว) |
+| `POST` | `/api/orders/:id/cancel` | ยกเลิก (เฉพาะที่ยังรอคิวหรือรออนุมัติ) |
 | `POST` | `/api/orders/:id/retry` | ส่งใหม่ (เฉพาะ `failed` / `review`) |
 | `POST` | `/api/orders/:id/resolve` | ปิดออเดอร์ `review` ด้วยมือ `{ status: "completed" \| "failed" }` |
 | `GET` | `/api/check?username=&amount=&method=` | ตรวจว่าผู้รับพร้อมหรือยัง (ไม่จ่ายเงิน) |
@@ -63,6 +65,7 @@ curl -X POST http://127.0.0.1:3000/api/orders \
 
 | สถานะ | ความหมาย |
 |---|---|
+| `awaiting` | รอแอดมินอนุมัติ — สร้างด้วย `hold: true` (ใช้กับออเดอร์ที่ลูกค้าสั่งเองและยังไม่ได้ยืนยันการชำระเงิน) ระบบจะไม่ส่งจนกว่าจะกดอนุมัติ |
 | `pending` | รอคิว |
 | `processing` | กำลังส่ง |
 | `completed` | ส่งสำเร็จ |
@@ -84,3 +87,17 @@ npm test
 ```
 
 ชุดทดสอบใช้ Roblox จำลอง (`test/mock-roblox.js`) จึงไม่มีการจ่าย Robux จริง **ก่อนใช้งานจริงให้ลองส่งจำนวนน้อย ๆ ให้บัญชีทดสอบของคุณเองก่อน** เพราะขั้นตอนจ่ายเงินและ 2-step verification ยังไม่เคยถูกทดสอบกับ Roblox จริง
+
+## ใช้งานผ่าน Alaskan Admin Panel (alaskans.shop)
+
+เมนู "ส่ง Robux" ในแผงแอดมินและหน้าสั่งซื้อของลูกค้า (`/robux-order`) เรียกบริการนี้ผ่าน Alaskan API:
+
+```
+เบราว์เซอร์ ──JWT──▶ Alaskan API (/api/robux/*) ──ADMIN_TOKEN──▶ robux-sender ──cookie──▶ Roblox
+```
+
+1. deploy โฟลเดอร์นี้เป็นอีกหนึ่งบริการ (มี `Dockerfile` ให้) ผูก volume ที่ `/data` และตั้งค่าตาม `.env.example`
+2. **ไม่ต้องตั้งโดเมนสาธารณะให้บริการนี้** ให้ Alaskan API เรียกผ่านเครือข่ายภายใน
+3. ที่ Alaskan API ตั้ง `ROBUX_SENDER_URL` และ `ROBUX_SENDER_TOKEN` (= `ADMIN_TOKEN` ของบริการนี้) ตัวแปรอื่นดูใน README ของ `alaskan_apii`
+
+ออเดอร์จากหน้าลูกค้าจะเข้าสถานะ `awaiting` เสมอ และถูกส่งเมื่อแอดมินกดอนุมัติเท่านั้น

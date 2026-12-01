@@ -19,6 +19,7 @@ export function openDb(path) {
       attempts INTEGER NOT NULL DEFAULT 0,
       error TEXT,
       detail TEXT,
+      note TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       completed_at INTEGER
@@ -31,5 +32,9 @@ export function openDb(path) {
       message TEXT NOT NULL
     );
   `);
+  // ฐานข้อมูลรุ่นเก่ายังไม่มีคอลัมน์ note
+  if (!db.prepare('PRAGMA table_info(orders)').all().some((c) => c.name === 'note')) {
+    db.exec('ALTER TABLE orders ADD COLUMN note TEXT');
+  }
   return db;
 }

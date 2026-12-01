@@ -13,6 +13,7 @@ export class OrderError extends Error {
 
 /**
  * สถานะออเดอร์
+ *   awaiting   รอแอดมินอนุมัติ (ออเดอร์ที่ลูกค้าสั่งเอง ยังไม่ยืนยันการชำระเงิน) ระบบจะไม่ส่งจนกว่าจะอนุมัติ
  *   pending    รอคิว
  *   processing กำลังส่ง
  *   completed  ส่งสำเร็จ
@@ -59,6 +60,12 @@ export class OrderService {
     return this.db.prepare('SELECT at, message FROM events WHERE order_id = ? ORDER BY id').all(id);
   }
 
+  getByReference(reference) {
+    const order = this.db.prepare('SELECT * FROM orders WHERE reference = ?').get(String(reference));
+    if (!order) throw new OrderError('ไม่พบออเดอร์', 404);
+    return order;
+  }
+
   list({ status, limit = 100 } = {}) {
     const n = Math.min(Math.max(Number(limit) || 100, 1), 500);
     return status
@@ -66,7 +73,7 @@ export class OrderService {
       : this.db.prepare('SELECT * FROM orders ORDER BY id DESC LIMIT ?').all(n);
   }
 
-  create({ username, amount, method, reference }) {
+  create({ username, amount, method, reference, hold = false, note }) {
     username = typeof username === 'string' ? username.trim().replace(/^@/, '') : '';
     if (!USERNAME_RE.test(username)) throw new OrderError('username ไม่ถูกต้อง (3-20 ตัว: a-z, 0-9, _)');
     if (!Number.isInteger(amount) || amount < 1) throw new OrderError('amount ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
@@ -76,6 +83,10 @@ export class OrderService {
     const cost = method === 'gamepass' ? gamepassPriceFor(amount) : amount;
     if (cost > this.config.maxPerOrder) {
       throw new OrderError(`เกินวงเงินต่อออเดอร์ (${cost} > ${this.config.maxPerOrder})`);
+    }
+    if (typeof hold !== 'boolean') throw new OrderError('hold ต้องเป็น true หรือ false');
+    if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > 300)) {
+      throw new OrderError('note ต้องเป็นข้อความไม่เกิน 300 ตัวอักษร');
     }
     if (reference !== undefined && reference !== null) {
       if (typeof reference !== 'string' || !/^[\w.:-]{1,100}$/.test(reference)) {
@@ -92,18 +103,28 @@ export class OrderService {
     const t = this.now();
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO orders (reference, username, amount, cost, method, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        `INSERT INTO orders (reference, username, amount, cost, method, status, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(reference ?? null, username, amount, cost, method, t, t);
+      .run(reference ?? null, username, amount, cost, method, hold ? 'awaiting' : 'pending', note?.trim() || null, t, t);
     const id = Number(lastInsertRowid);
-    this.#log(id, `สร้างออเดอร์: ${amount} R$ → ${username} (${method})`);
+    this.#log(id, `สร้างออเดอร์: ${amount} R$ → ${username} (${method})${hold ? ' — รออนุมัติ' : ''}`);
     this.kick();
     return { order: this.get(id), created: true };
   }
 
+  /** อนุมัติออเดอร์ที่รออนุมัติ (เช่น หลังตรวจการชำระเงินแล้ว) ให้เข้าคิวส่ง */
+  approve(id) {
+    if (this.get(id).status !== 'awaiting') throw new OrderError('อนุมัติได้เฉพาะออเดอร์ที่รออนุมัติ', 409);
+    this.#update(id, { status: 'pending' });
+    this.kick();
+    return this.get(id);
+  }
+
   cancel(id) {
-    if (this.get(id).status !== 'pending') throw new OrderError('ยกเลิกได้เฉพาะออเดอร์ที่ยังรอคิว', 409);
+    if (!['pending', 'awaiting'].includes(this.get(id).status)) {
+      throw new OrderError('ยกเลิกได้เฉพาะออเดอร์ที่ยังรอคิวหรือรออนุมัติ', 409);
+    }
     this.#update(id, { status: 'cancelled' });
     return this.get(id);
   }

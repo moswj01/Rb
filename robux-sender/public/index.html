@@ -42,7 +42,7 @@
   td.actions { white-space: nowrap; }
   .badge { padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
   .completed { color: var(--accent); } .failed { color: var(--bad); } .review { color: var(--warn); }
-  .pending, .cancelled { color: var(--muted); } .processing { color: var(--info); }
+  .pending, .cancelled { color: var(--muted); } .awaiting { color: var(--warn); } .processing { color: var(--info); }
   .banner { border-color: var(--warn); color: var(--warn); }
   [hidden] { display: none !important; }
 </style>
@@ -68,7 +68,7 @@
       <div class="stat"><small>บัญชีผู้จ่าย</small><b id="sAccount">–</b></div>
       <div class="stat"><small id="sBalanceLabel">ยอดคงเหลือ</small><b id="sBalance">–</b></div>
       <div class="stat"><small>จ่ายแล้ว 24 ชม. / วงเงิน</small><b id="sSpent">–</b></div>
-      <div class="stat"><small>รอคิว · รอตรวจสอบ</small><b id="sQueue">–</b></div>
+      <div class="stat"><small>รอคิว · รออนุมัติ/ตรวจสอบ</small><b id="sQueue">–</b></div>
     </div>
 
     <section class="card">
@@ -101,7 +101,7 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const STATUS = { pending: 'รอคิว', processing: 'กำลังส่ง', completed: 'สำเร็จ', failed: 'ไม่สำเร็จ', review: 'รอตรวจสอบ', cancelled: 'ยกเลิก' };
+const STATUS = { awaiting: 'รออนุมัติ', pending: 'รอคิว', processing: 'กำลังส่ง', completed: 'สำเร็จ', failed: 'ไม่สำเร็จ', review: 'รอตรวจสอบ', cancelled: 'ยกเลิก' };
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('th-TH') : '–');
 let token = '';
 try { token = sessionStorage.getItem('adminToken') || ''; } catch {}
@@ -147,7 +147,7 @@ async function refresh() {
   $('sBalanceLabel').textContent = useGroup ? 'เงินกองกลางกลุ่ม' : 'Robux ในบัญชี';
   $('sBalance').textContent = fmt(useGroup ? status.groupBalance : status.userBalance);
   $('sSpent').textContent = fmt(status.spentToday) + ' / ' + fmt(status.dailyLimit);
-  $('sQueue').textContent = (status.counts.pending || 0) + ' · ' + (status.counts.review || 0);
+  $('sQueue').textContent = (status.counts.pending || 0) + ' · ' + ((status.counts.review || 0) + (status.counts.awaiting || 0));
   const notice = status.robloxError || status.lastWorkerError;
   $('banner').hidden = !notice; $('banner').textContent = notice || '';
   if (!$('method').dataset.init) { $('method').value = status.defaultMethod; $('method').dataset.init = '1'; }
@@ -162,11 +162,12 @@ async function refresh() {
     const badge = document.createElement('span');
     badge.className = 'badge ' + o.status; badge.textContent = STATUS[o.status] || o.status;
     tr.insertCell().append(badge);
-    cell(tr, o.error || o.detail || '', 'note');
+    cell(tr, [o.error || o.detail, o.note].filter(Boolean).join(' · '), 'note');
     cell(tr, new Date(o.updated_at).toLocaleString('th-TH'), 'num');
     const td = tr.insertCell(); td.className = 'actions';
     const post = (suffix, payload) => () => api('/api/orders/' + o.id + '/' + suffix, { method: 'POST', body: payload && JSON.stringify(payload) });
-    if (o.status === 'pending') action(td, 'ยกเลิก', post('cancel'));
+    if (o.status === 'awaiting') action(td, 'อนุมัติ', post('approve'), 'ยืนยันว่าตรวจการชำระเงินแล้ว และให้ส่ง ' + fmt(o.amount) + ' R$ ให้ ' + o.username + ' ?');
+    if (o.status === 'pending' || o.status === 'awaiting') action(td, 'ยกเลิก', post('cancel'));
     if (o.status === 'failed') action(td, 'ส่งใหม่', post('retry'));
     if (o.status === 'review') {
       action(td, 'ส่งถึงแล้ว', post('resolve', { status: 'completed' }), 'ยืนยันว่าตรวจประวัติธุรกรรมแล้ว และ Robux ถูกส่งถึงผู้รับ?');

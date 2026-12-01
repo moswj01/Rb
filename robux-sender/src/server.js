@@ -86,11 +86,14 @@ export function createApp({ orders, roblox, config }) {
         return send(res, created ? 201 : 200, { order, created });
       }
     }
-    const m = /^\/api\/orders\/(\d+)(?:\/(retry|cancel|resolve))?$/.exec(pathname);
+    const byRef = /^\/api\/orders\/by-reference\/([\w.:-]{1,100})$/.exec(pathname);
+    if (method === 'GET' && byRef) return send(res, 200, { order: orders.getByReference(byRef[1]) });
+    const m = /^\/api\/orders\/(\d+)(?:\/(retry|cancel|resolve|approve))?$/.exec(pathname);
     if (m) {
       const id = Number(m[1]);
       if (method === 'GET' && !m[2]) return send(res, 200, { order: orders.get(id), events: orders.events(id) });
       if (method === 'POST' && m[2] === 'retry') return send(res, 200, { order: orders.retry(id) });
+      if (method === 'POST' && m[2] === 'approve') return send(res, 200, { order: orders.approve(id) });
       if (method === 'POST' && m[2] === 'cancel') return send(res, 200, { order: orders.cancel(id) });
       if (method === 'POST' && m[2] === 'resolve') {
         return send(res, 200, { order: orders.resolve(id, (await readJson(req)).status) });

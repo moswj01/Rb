@@ -177,3 +177,20 @@ test('HTTP API: ต้องมีโทเคน, สร้าง/ดู/ยก
     server.close();
   }
 });
+
+test('hold: ออเดอร์รออนุมัติจะไม่ถูกส่งจนกว่าจะ approve', async () => {
+  const { order } = orders.create({ username: 'alice', amount: 100, hold: true, note: 'LINE: @buyer', reference: 'web-1' });
+  assert.equal(order.status, 'awaiting');
+  assert.equal(order.note, 'LINE: @buyer');
+  assert.equal(await orders.processNext(), 'idle');
+  assert.equal(mock.state.payouts.length, 0);
+  assert.equal(orders.getByReference('web-1').id, order.id);
+  assert.throws(() => orders.retry(order.id), /failed/);
+  assert.equal(orders.approve(order.id).status, 'pending');
+  assert.throws(() => orders.approve(order.id), /รออนุมัติ/);
+  await orders.processNext();
+  assert.equal(orders.get(order.id).status, 'completed');
+
+  const second = orders.create({ username: 'alice', amount: 50, hold: true }).order;
+  assert.equal(orders.cancel(second.id).status, 'cancelled');
+});
