@@ -2,7 +2,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { OrderError } from './orders.js';
-import { RobloxError } from './roblox.js';
+import { RobloxError, transferLink } from './roblox.js';
+
+// แนบลิงก์เปิดหน้าโอนในแอป Roblox ให้ออเดอร์ที่รอโอนด้วยมือ
+const withLink = (order) =>
+  order.status === 'manual' && order.user_id ? { ...order, transfer_link: transferLink(order.user_id) } : order;
 
 const INDEX_HTML = readFileSync(new URL('../public/index.html', import.meta.url));
 const sha = (s) => createHash('sha256').update(s).digest();
@@ -72,13 +76,15 @@ export function createApp({ orders, roblox, config }) {
       const how = url.searchParams.get('method') || config.defaultMethod;
       if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) throw new OrderError('username ไม่ถูกต้อง');
       if (!Number.isInteger(amount) || amount < 1) throw new OrderError('amount ไม่ถูกต้อง');
-      if (!['group', 'gamepass'].includes(how)) throw new OrderError('method ไม่ถูกต้อง');
+      if (!['group', 'gamepass', 'transfer'].includes(how)) throw new OrderError('method ไม่ถูกต้อง');
       return send(res, 200, await orders.check(username, amount, how));
     }
     if (pathname === '/api/orders') {
       if (method === 'GET') {
         return send(res, 200, {
-          orders: orders.list({ status: url.searchParams.get('status') || undefined, limit: url.searchParams.get('limit') }),
+          orders: orders
+            .list({ status: url.searchParams.get('status') || undefined, limit: url.searchParams.get('limit') })
+            .map(withLink),
         });
       }
       if (method === 'POST') {
@@ -91,7 +97,7 @@ export function createApp({ orders, roblox, config }) {
     const m = /^\/api\/orders\/(\d+)(?:\/(retry|cancel|resolve|approve))?$/.exec(pathname);
     if (m) {
       const id = Number(m[1]);
-      if (method === 'GET' && !m[2]) return send(res, 200, { order: orders.get(id), events: orders.events(id) });
+      if (method === 'GET' && !m[2]) return send(res, 200, { order: withLink(orders.get(id)), events: orders.events(id) });
       if (method === 'POST' && m[2] === 'retry') return send(res, 200, { order: orders.retry(id) });
       if (method === 'POST' && m[2] === 'approve') return send(res, 200, { order: orders.approve(id) });
       if (method === 'POST' && m[2] === 'cancel') return send(res, 200, { order: orders.cancel(id) });

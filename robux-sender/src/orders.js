@@ -18,6 +18,7 @@ export class OrderError extends Error {
  *   processing กำลังส่ง
  *   completed  ส่งสำเร็จ
  *   failed     ไม่สำเร็จ และยืนยันได้ว่าไม่มี Robux ถูกจ่ายออก
+ *   manual     วิธี transfer: รอแอดมินโอนเองในแอป Roblox แล้วกดยืนยัน (Roblox ไม่เปิดให้โอนแบบนี้ผ่าน API)
  *   review     ไม่ทราบผล (เช่น เน็ตหลุดระหว่างส่ง) ต้องให้คนตรวจก่อน ระบบจะไม่ส่งซ้ำเอง
  *   cancelled  ยกเลิกก่อนส่ง
  */
@@ -78,7 +79,7 @@ export class OrderService {
     if (!USERNAME_RE.test(username)) throw new OrderError('username ไม่ถูกต้อง (3-20 ตัว: a-z, 0-9, _)');
     if (!Number.isInteger(amount) || amount < 1) throw new OrderError('amount ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
     method = method || this.config.defaultMethod;
-    if (!METHODS.includes(method)) throw new OrderError('method ต้องเป็น group หรือ gamepass');
+    if (!METHODS.includes(method)) throw new OrderError('method ต้องเป็น group, gamepass หรือ transfer');
     if (method === 'group' && !this.config.groupId) throw new OrderError('ยังไม่ได้ตั้ง ROBLOX_GROUP_ID');
     const cost = method === 'gamepass' ? gamepassPriceFor(amount) : amount;
     if (cost > this.config.maxPerOrder) {
@@ -142,7 +143,9 @@ export class OrderService {
   /** ปิดออเดอร์ review ด้วยมือหลังตรวจประวัติธุรกรรมแล้ว */
   resolve(id, status) {
     if (!['completed', 'failed'].includes(status)) throw new OrderError('status ต้องเป็น completed หรือ failed');
-    if (this.get(id).status !== 'review') throw new OrderError('ใช้ได้เฉพาะออเดอร์ที่อยู่ในสถานะ review', 409);
+    if (!['review', 'manual'].includes(this.get(id).status)) {
+      throw new OrderError('ใช้ได้เฉพาะออเดอร์ที่อยู่ในสถานะ review หรือ manual', 409);
+    }
     this.#update(id, { status, error: null, completed_at: status === 'completed' ? this.now() : null });
     this.#log(id, 'แอดมินปิดออเดอร์ด้วยมือ');
     return this.get(id);
@@ -153,7 +156,7 @@ export class OrderService {
     const row = this.db
       .prepare(
         `SELECT COALESCE(SUM(cost), 0) AS total FROM orders
-         WHERE status IN ('completed', 'review', 'processing') AND updated_at > ?`,
+         WHERE status IN ('completed', 'review', 'processing', 'manual') AND updated_at > ?`,
       )
       .get(this.now() - 24 * 3600 * 1000);
     return row.total;
@@ -171,7 +174,10 @@ export class OrderService {
     const user = await this.roblox.resolveUsername(username);
     if (!user) return { found: false };
     const result = { found: true, user, method };
-    if (method === 'group') {
+    if (method === 'transfer') {
+      result.friendStatus = await this.roblox.getFriendStatus(user.id);
+      result.ready = result.friendStatus === 'Friends';
+    } else if (method === 'group') {
       result.eligibility = await this.roblox.getPayoutEligibility(this.config.groupId, user.id);
       result.ready = result.eligibility === 'Eligible';
     } else {
@@ -235,6 +241,14 @@ export class OrderService {
       const user = await this.roblox.resolveUsername(order.username);
       if (!user) throw new OrderError(`ไม่พบผู้ใช้ "${order.username}"`);
       this.#update(order.id, { user_id: user.id, username: user.name });
+
+      if (order.method === 'transfer') {
+        // Roblox ให้โอนแบบนี้ได้เฉพาะในแอปและต้องกดยืนยันเอง ระบบจึงเตรียมออเดอร์ไว้ให้แอดมินโอนแล้วกดยืนยัน
+        const friendStatus = await this.roblox.getFriendStatus(user.id);
+        const warning = ['Friends', 'Unknown'].includes(friendStatus) ? '' : ` — ผู้รับยังไม่ได้เป็นเพื่อนกับบัญชีผู้จ่าย (${friendStatus})`;
+        this.#update(order.id, { status: 'manual', detail: `รอโอน ${order.amount} R$ ในแอป Roblox แล้วกดยืนยัน${warning}` });
+        return;
+      }
 
       let detail;
       if (order.method === 'group') {

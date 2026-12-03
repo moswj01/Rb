@@ -194,3 +194,24 @@ test('hold: ออเดอร์รออนุมัติจะไม่ถ�
   const second = orders.create({ username: 'alice', amount: 50, hold: true }).order;
   assert.equal(orders.cancel(second.id).status, 'cancelled');
 });
+
+test('transfer: ระบบเตรียมออเดอร์ให้โอนเองในแอป ไม่จ่ายเงินอัตโนมัติ', async () => {
+  setup({ DEFAULT_METHOD: 'transfer', ROBLOX_GROUP_ID: '' });
+  const { order } = orders.create({ username: 'alice', amount: 40 });
+  assert.equal(order.method, 'transfer');
+  await orders.processNext();
+  const waiting = orders.get(order.id);
+  assert.equal(waiting.status, 'manual');
+  assert.equal(waiting.user_id, 101);
+  assert.equal(mock.state.payouts.length + mock.state.purchases.length, 0);
+  assert.equal(orders.spentToday(), 40);
+  assert.equal(await orders.processNext(), 'idle');
+  assert.equal((await orders.check('alice', 40)).ready, true);
+  assert.equal((await orders.check('bob', 40)).friendStatus, 'NotFriends');
+  assert.equal(orders.resolve(order.id, 'completed').status, 'completed');
+
+  const notFriend = orders.create({ username: 'bob', amount: 5 }).order;
+  await orders.processNext();
+  assert.match(orders.get(notFriend.id).detail, /ยังไม่ได้เป็นเพื่อน/);
+  assert.equal(orders.resolve(notFriend.id, 'failed').status, 'failed');
+});

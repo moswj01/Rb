@@ -18,6 +18,11 @@ export function gamepassPriceFor(amount) {
   return Math.ceil(amount / 0.7);
 }
 
+/** ลิงก์เปิดหน้าโอน Robux (Roblox Plus) ในแอป Roblox ให้ผู้รับคนนี้ — ต้องกรอกจำนวนและยืนยันเองในแอป */
+export function transferLink(userId) {
+  return `roblox://navigation/currency_transfer?direction=send&userid=${userId}&transferorigination=buyRobux`;
+}
+
 export class RobloxClient {
   constructor({ cookie, totpSecret = '', apiBase = '', timeoutMs = 15000 }) {
     this.cookie = cookie;
@@ -149,6 +154,17 @@ export class RobloxClient {
   async getPayoutEligibility(groupId, userId) {
     const data = await this.request('economy', `/v1/groups/${groupId}/users-payout-eligibility?userIds=${userId}`);
     return data?.usersGroupPayoutEligibility?.[String(userId)] || 'Unknown';
+  }
+
+  /** สถานะเพื่อนระหว่างบัญชีผู้จ่ายกับ userId เช่น "Friends", "NotFriends" — คืน "Unknown" ถ้าตรวจไม่ได้ */
+  async getFriendStatus(userId) {
+    try {
+      const { id } = await this.getSelf();
+      const data = await this.request('friends', `/v1/users/${id}/friends/statuses?userIds=${userId}`);
+      return data?.data?.[0]?.status || 'Unknown';
+    } catch {
+      return 'Unknown';
+    }
   }
 
   async groupPayout(groupId, userId, amount) {

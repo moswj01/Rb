@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-const METHODS = ['group', 'gamepass'];
+const METHODS = ['group', 'gamepass', 'transfer'];
 
 function int(env, name, fallback) {
   const raw = env[name];
@@ -31,7 +31,7 @@ export function loadConfig(env = process.env) {
 
   if (config.adminToken.length < 24) throw new Error('ต้องตั้ง ADMIN_TOKEN อย่างน้อย 24 ตัวอักษร');
   if (!config.cookie) throw new Error('ต้องตั้ง ROBLOX_COOKIE');
-  if (!METHODS.includes(config.defaultMethod)) throw new Error('DEFAULT_METHOD ต้องเป็น group หรือ gamepass');
+  if (!METHODS.includes(config.defaultMethod)) throw new Error('DEFAULT_METHOD ต้องเป็น group, gamepass หรือ transfer');
   if (config.defaultMethod === 'group' && !config.groupId) throw new Error('วิธี group ต้องตั้ง ROBLOX_GROUP_ID');
   return config;
 }
