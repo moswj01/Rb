@@ -32,10 +32,6 @@ export async function startMock() {
       const id = state.users[name.toLowerCase()];
       return json(res, 200, { data: id ? [{ id, name: name[0].toUpperCase() + name.slice(1).toLowerCase(), requestedUsername: name }] : [] });
     }
-    if (p === '/friends/v1/users/1/friends/statuses') {
-      const id = Number(url.searchParams.get('userIds'));
-      return json(res, 200, { data: [{ id, status: id === 101 ? 'Friends' : 'NotFriends' }] });
-    }
     if (p === '/economy/v1/users/1/currency') return json(res, 200, { robux: 5000 });
     if (p === '/economy/v1/groups/55/currency') return json(res, 200, { robux: 99999 });
     if (p === '/economy/v1/groups/55/users-payout-eligibility') {

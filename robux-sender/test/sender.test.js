@@ -207,11 +207,12 @@ test('transfer: ระบบเตรียมออเดอร์ให้โ�
   assert.equal(orders.spentToday(), 40);
   assert.equal(await orders.processNext(), 'idle');
   assert.equal((await orders.check('alice', 40)).ready, true);
-  assert.equal((await orders.check('bob', 40)).friendStatus, 'NotFriends');
+  assert.equal((await orders.check('bob', 40)).ready, true);
+  assert.equal((await orders.check('nobody_here', 40)).found, false);
   assert.equal(orders.resolve(order.id, 'completed').status, 'completed');
 
   const notFriend = orders.create({ username: 'bob', amount: 5 }).order;
   await orders.processNext();
-  assert.match(orders.get(notFriend.id).detail, /ยังไม่ได้เป็นเพื่อน/);
+  assert.equal(orders.get(notFriend.id).status, 'manual');
   assert.equal(orders.resolve(notFriend.id, 'failed').status, 'failed');
 });

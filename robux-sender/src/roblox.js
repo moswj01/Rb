@@ -156,17 +156,6 @@ export class RobloxClient {
     return data?.usersGroupPayoutEligibility?.[String(userId)] || 'Unknown';
   }
 
-  /** สถานะเพื่อนระหว่างบัญชีผู้จ่ายกับ userId เช่น "Friends", "NotFriends" — คืน "Unknown" ถ้าตรวจไม่ได้ */
-  async getFriendStatus(userId) {
-    try {
-      const { id } = await this.getSelf();
-      const data = await this.request('friends', `/v1/users/${id}/friends/statuses?userIds=${userId}`);
-      return data?.data?.[0]?.status || 'Unknown';
-    } catch {
-      return 'Unknown';
-    }
-  }
-
   async groupPayout(groupId, userId, amount) {
     await this.request('groups', `/v1/groups/${groupId}/payouts`, {
       method: 'POST',

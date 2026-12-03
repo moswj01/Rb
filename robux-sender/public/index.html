@@ -214,7 +214,7 @@ $('checkBtn').onclick = async () => {
     const r = await api('/api/check?' + new URLSearchParams(v));
     if (!r.found) return setMsg('ไม่พบผู้ใช้นี้', 'err');
     const who = r.user.name + ' (ID ' + r.user.id + ')';
-    if (r.method === 'transfer') setMsg(r.ready ? who + ' เป็นเพื่อนกับบัญชีผู้จ่ายแล้ว พร้อมโอน' : who + ' ยังไม่ได้เป็นเพื่อนกับบัญชีผู้จ่าย (' + r.friendStatus + ')', r.ready ? 'ok' : 'err');
+    if (r.method === 'transfer') setMsg('พบบัญชี ' + who + ' พร้อมโอน', 'ok');
     else if (r.method === 'group') setMsg(r.ready ? who + ' พร้อมรับเงินจากกลุ่ม' : who + ' ยังรับไม่ได้: ' + r.eligibility, r.ready ? 'ok' : 'err');
     else setMsg(r.ready ? who + ' มี Game Pass "' + r.gamePass.name + '" ราคา ' + fmt(r.requiredPrice) + ' R$ พร้อมแล้ว'
       : who + ' ยังไม่มี Game Pass ที่เปิดขายราคา ' + fmt(r.requiredPrice) + ' R$', r.ready ? 'ok' : 'err');

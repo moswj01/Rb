@@ -178,8 +178,7 @@ export class OrderService {
     if (!user) return { found: false };
     const result = { found: true, user, method };
     if (method === 'transfer') {
-      result.friendStatus = await this.roblox.getFriendStatus(user.id);
-      result.ready = result.friendStatus === 'Friends';
+      result.ready = true; // โอนตรงไม่ต้องเป็นเพื่อนกัน ขอแค่มีบัญชีนี้อยู่จริง
     } else if (method === 'group') {
       result.eligibility = await this.roblox.getPayoutEligibility(this.config.groupId, user.id);
       result.ready = result.eligibility === 'Eligible';
@@ -247,9 +246,7 @@ export class OrderService {
 
       if (order.method === 'transfer') {
         // Roblox ให้โอนแบบนี้ได้เฉพาะในแอปและต้องกดยืนยันเอง ระบบจึงเตรียมออเดอร์ไว้ให้แอดมินโอนแล้วกดยืนยัน
-        const friendStatus = await this.roblox.getFriendStatus(user.id);
-        const warning = ['Friends', 'Unknown'].includes(friendStatus) ? '' : ` — ผู้รับยังไม่ได้เป็นเพื่อนกับบัญชีผู้จ่าย (${friendStatus})`;
-        this.#update(order.id, { status: 'manual', detail: `รอโอน ${order.amount} R$ ในแอป Roblox แล้วกดยืนยัน${warning}` });
+        this.#update(order.id, { status: 'manual', detail: `รอโอน ${order.amount} R$ ในแอป Roblox แล้วกดยืนยัน` });
         return;
       }
 
