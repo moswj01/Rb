@@ -1,8 +1,15 @@
-import { loadConfig } from './config.js';
-import { openDb } from './db.js';
-import { OrderService } from './orders.js';
-import { RobloxClient } from './roblox.js';
-import { createApp } from './server.js';
+// ตรวจรุ่น Node ก่อนโหลดโมดูลอื่น เพราะ node:sqlite มีใน Node 22.13 ขึ้นไปเท่านั้น
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error(`ต้องใช้ Node.js 22.13 ขึ้นไป (ตอนนี้คือ ${process.versions.node})\nลองรัน: npx -y node@22 src/index.js`);
+  process.exit(1);
+}
+
+const { loadConfig } = await import('./config.js');
+const { openDb } = await import('./db.js');
+const { OrderService } = await import('./orders.js');
+const { RobloxClient } = await import('./roblox.js');
+const { createApp } = await import('./server.js');
 
 let config;
 try {
