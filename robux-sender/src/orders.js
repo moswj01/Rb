@@ -146,7 +146,10 @@ export class OrderService {
     if (!['review', 'manual'].includes(this.get(id).status)) {
       throw new OrderError('ใช้ได้เฉพาะออเดอร์ที่อยู่ในสถานะ review หรือ manual', 409);
     }
-    this.#update(id, { status, error: null, completed_at: status === 'completed' ? this.now() : null });
+    const wasManual = this.get(id).status === 'manual';
+    const fields = { status, error: null, completed_at: status === 'completed' ? this.now() : null };
+    if (wasManual) fields.detail = status === 'completed' ? 'แอดมินยืนยันว่าโอนในแอป Roblox แล้ว' : 'แอดมินแจ้งว่าไม่ได้โอน';
+    this.#update(id, fields);
     this.#log(id, 'แอดมินปิดออเดอร์ด้วยมือ');
     return this.get(id);
   }
